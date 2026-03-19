@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pdf-reader-mcp"
+version = "0.1.0"
+description = "AI-powered PDF parsing MCP Server with OCR, watermark removal, and table extraction"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "lucientong" }]
+
+dependencies = [
+    "mcp>=1.0.0",
+    "PyMuPDF>=1.24.0",
+    "pdfplumber>=0.11.0",
+    "Pillow>=10.0.0",
+    "opencv-python-headless>=4.8.0",
+]
+
+[project.optional-dependencies]
+paddle = ["paddleocr>=2.7.0", "paddlepaddle>=2.5.0"]
+tesseract = ["pytesseract>=0.3.10"]
+all = [
+    "paddleocr>=2.7.0",
+    "paddlepaddle>=2.5.0",
+    "pytesseract>=0.3.10",
+]
+dev = ["pytest>=7.0.0", "pytest-asyncio>=0.21.0"]
+
+[project.scripts]
+pdf-reader-mcp = "pdf_reader.server:main"
+pdf-reader-cli = "pdf_reader.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pdf_reader"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "slow: marks tests as slow (PDF parsing involved, deselect with '-m \"not slow\"')",
+]
