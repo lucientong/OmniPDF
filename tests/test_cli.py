@@ -152,6 +152,8 @@ class TestStripMarkdown:
 
 # ── cmd_parse integration ────────────────────────────────────
 
+from tests.conftest import requires_any_ocr
+
 
 class TestCmdParse:
     def test_file_not_found(self):
@@ -160,17 +162,71 @@ class TestCmdParse:
         result = cmd_parse(args)
         assert result == 1
 
+    def test_parse_text_pdf_to_stdout(self, text_pdf_path, capsys):
+        """Fast test with generated text PDF — no OCR needed."""
+        parser = create_parser()
+        args = parser.parse_args(["parse", str(text_pdf_path)])
+        result = cmd_parse(args)
+        assert result == 0
+        captured = capsys.readouterr()
+        assert len(captured.out) > 100
+        assert "project" in captured.out.lower() or "overview" in captured.out.lower()
+
+    def test_parse_text_pdf_json_format(self, text_pdf_path, capsys):
+        """JSON output format with generated text PDF."""
+        parser = create_parser()
+        args = parser.parse_args(["parse", str(text_pdf_path), "-f", "json"])
+        result = cmd_parse(args)
+        assert result == 0
+        captured = capsys.readouterr()
+        parsed = json.loads(captured.out)
+        assert "content" in parsed
+        assert "metadata" in parsed
+        assert parsed["metadata"]["total_pages"] == 2
+
+    def test_parse_text_pdf_text_format(self, text_pdf_path, capsys):
+        """Text output format (stripped markdown) with generated text PDF."""
+        parser = create_parser()
+        args = parser.parse_args(["parse", str(text_pdf_path), "-f", "text"])
+        result = cmd_parse(args)
+        assert result == 0
+        captured = capsys.readouterr()
+        assert len(captured.out) > 50
+        # Text format should not contain markdown syntax
+        assert "##" not in captured.out
+
+    def test_parse_text_pdf_to_file(self, text_pdf_path):
+        """Output to file with generated text PDF."""
+        with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as f:
+            out_path = f.name
+        try:
+            parser = create_parser()
+            args = parser.parse_args(["parse", str(text_pdf_path), "-o", out_path])
+            result = cmd_parse(args)
+            assert result == 0
+            assert os.path.getsize(out_path) > 100
+        finally:
+            os.unlink(out_path)
+
     @pytest.mark.slow
-    def test_parse_chinese_pdf_to_stdout(self, chinese_pdf_path, capsys):
+    @requires_any_ocr
+    def test_parse_chinese_scanned_pdf_to_stdout(self, chinese_pdf_path, capsys):
+        """Parse scanned Chinese PDF via CLI — requires OCR."""
         parser = create_parser()
         args = parser.parse_args(["parse", str(chinese_pdf_path)])
         result = cmd_parse(args)
         assert result == 0
         captured = capsys.readouterr()
-        assert len(captured.out) > 0
+        assert len(captured.out) > 100
+        # Should contain recognizable API doc content
+        assert any(kw in captured.out for kw in ["API", "POST", "SKU", "产品"]), (
+            f"Expected API keywords in CLI output:\n{captured.out[:300]}"
+        )
 
     @pytest.mark.slow
-    def test_parse_to_output_file(self, chinese_pdf_path):
+    @requires_any_ocr
+    def test_parse_scanned_to_output_file(self, chinese_pdf_path):
+        """Parse scanned PDF and write to file via CLI."""
         with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as f:
             out_path = f.name
         try:
@@ -178,12 +234,15 @@ class TestCmdParse:
             args = parser.parse_args(["parse", str(chinese_pdf_path), "-o", out_path])
             result = cmd_parse(args)
             assert result == 0
-            assert os.path.getsize(out_path) > 0
+            file_size = os.path.getsize(out_path)
+            assert file_size > 100, f"Output file too small: {file_size} bytes"
         finally:
             os.unlink(out_path)
 
     @pytest.mark.slow
-    def test_parse_json_format(self, chinese_pdf_path, capsys):
+    @requires_any_ocr
+    def test_parse_scanned_json_format(self, chinese_pdf_path, capsys):
+        """Parse scanned PDF as JSON via CLI."""
         parser = create_parser()
         args = parser.parse_args(["parse", str(chinese_pdf_path), "-f", "json"])
         result = cmd_parse(args)
@@ -192,21 +251,24 @@ class TestCmdParse:
         parsed = json.loads(captured.out)
         assert "content" in parsed
         assert "metadata" in parsed
-
-    @pytest.mark.slow
-    def test_parse_text_format(self, chinese_pdf_path, capsys):
-        parser = create_parser()
-        args = parser.parse_args(["parse", str(chinese_pdf_path), "-f", "text"])
-        result = cmd_parse(args)
-        assert result == 0
-        captured = capsys.readouterr()
-        assert len(captured.out) > 0
+        assert len(parsed["content"]) > 100
 
 
 # ── cmd_info integration ─────────────────────────────────────
 
 
 class TestCmdInfo:
+    def test_info_text_pdf(self, text_pdf_path, capsys):
+        """Fast info test with generated text PDF."""
+        parser = create_parser()
+        args = parser.parse_args(["info", str(text_pdf_path)])
+        result = cmd_info(args)
+        assert result == 0
+        captured = capsys.readouterr()
+        info = json.loads(captured.out)
+        assert info["total_pages"] == 2
+        assert info["page_types"]["text"] == 2
+
     @pytest.mark.slow
     def test_info_chinese_pdf(self, chinese_pdf_path, capsys):
         parser = create_parser()
@@ -215,7 +277,8 @@ class TestCmdInfo:
         assert result == 0
         captured = capsys.readouterr()
         info = json.loads(captured.out)
-        assert "total_pages" in info
+        assert info["total_pages"] == 1
+        assert info["page_types"]["scanned"] == 1
 
     def test_info_file_not_found(self):
         parser = create_parser()
@@ -235,6 +298,7 @@ class TestCmdBatch:
         assert result == 1
 
     @pytest.mark.slow
+    @requires_any_ocr
     def test_batch_fixtures_dir(self, fixtures_dir):
         with tempfile.TemporaryDirectory() as out_dir:
             parser = create_parser()
@@ -244,11 +308,14 @@ class TestCmdBatch:
             ])
             result = cmd_batch(args)
             assert result == 0
-            # Should have produced at least one .md file
+            # Should have produced at least one .md file per PDF
             output_files = [f for f in os.listdir(out_dir) if f.endswith(".md")]
-            assert len(output_files) >= 1
+            assert len(output_files) >= 3, (
+                f"Expected >=3 .md files (one per PDF), got: {output_files}"
+            )
 
     @pytest.mark.slow
+    @requires_any_ocr
     def test_batch_json_format(self, fixtures_dir):
         with tempfile.TemporaryDirectory() as out_dir:
             parser = create_parser()
@@ -260,4 +327,4 @@ class TestCmdBatch:
             result = cmd_batch(args)
             assert result == 0
             output_files = [f for f in os.listdir(out_dir) if f.endswith(".json")]
-            assert len(output_files) >= 1
+            assert len(output_files) >= 3

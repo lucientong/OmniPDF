@@ -235,8 +235,6 @@ OmniPDF/
 │   ├── test_table.py
 │   ├── test_pipeline.py
 │   └── test_cli.py
-└── docs/
-    └── docling-evaluation.md         # Docling technology evaluation
 ```
 
 ## ⚠️ Notes

@@ -125,17 +125,27 @@ class TestProcessTableData:
 
 
 class TestExtractTablesFromPage:
-    def test_chinese_pdf_table_extraction(self, chinese_pdf_path):
-        """The Chinese fixture PDF may contain tables."""
+    def test_scanned_pdf_yields_no_tables(self, chinese_pdf_path):
+        """Scanned (image-only) PDF has no table structures pdfplumber can detect."""
         tables = extract_tables_from_page(str(chinese_pdf_path), 0)
-        # We just verify it doesn't crash; table presence depends on PDF content
         assert isinstance(tables, list)
+        # pdfplumber cannot detect tables in pure images — expect empty list
+        assert len(tables) == 0, (
+            f"Expected no tables from scanned PDF, got {len(tables)}"
+        )
+
+    def test_out_of_range_page(self, chinese_pdf_path):
+        tables = extract_tables_from_page(str(chinese_pdf_path), 9999)
+        assert tables == []
+
+    def test_table_pdf_extraction(self, table_pdf_path):
+        """Generated table PDF should produce extractable content or at least not crash."""
+        tables = extract_tables_from_page(str(table_pdf_path), 0)
+        assert isinstance(tables, list)
+        # Even if pdfplumber doesn't find formal tables in the generated PDF
+        # (since they're just aligned text), the function should not crash
         for t in tables:
             assert isinstance(t, ExtractedTable)
             if t.is_valid:
                 md = t.to_markdown()
                 assert "|" in md
-
-    def test_out_of_range_page(self, chinese_pdf_path):
-        tables = extract_tables_from_page(str(chinese_pdf_path), 9999)
-        assert tables == []

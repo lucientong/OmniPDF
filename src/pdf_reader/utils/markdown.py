@@ -288,8 +288,10 @@ def _apply_inline_formatting(line: TextLine) -> str:
 
 def _is_list_item(text: str) -> bool:
     """Check if text looks like a list item."""
-    # Bullet patterns: •, -, *, ▪, ●, ○
-    if re.match(r"^[\•\-\*\▪\●\○]\s+", text):
+    # Bullet patterns: •, ·, -, *, ▪, ●, ○, ◦, ‣, ⁃
+    # Note: · (U+00B7 middle dot) is included because PDF renderers
+    # sometimes convert • (U+2022) to · during text extraction.
+    if re.match(r"^[\•\·\-\*\▪\●\○\◦\‣\⁃]\s+", text):
         return True
     # Numbered list: 1. , 1) , (1) , ① etc.
     if re.match(r"^(\d+[\.\)、]|\(\d+\)|[①②③④⑤⑥⑦⑧⑨⑩])\s*", text):
@@ -301,7 +303,7 @@ def _format_list_item(text: str) -> str:
     """Format a detected list item as Markdown list."""
     # Remove original bullet/number and re-format
     cleaned = re.sub(
-        r"^([\•\-\*\▪\●\○]\s+|(\d+[\.\)、]|\(\d+\)|[①②③④⑤⑥⑦⑧⑨⑩])\s*)",
+        r"^([\•\·\-\*\▪\●\○\◦\‣\⁃]\s+|(\d+[\.\)、]|\(\d+\)|[①②③④⑤⑥⑦⑧⑨⑩])\s*)",
         "",
         text,
     )

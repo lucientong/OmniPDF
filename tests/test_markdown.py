@@ -62,6 +62,7 @@ class TestIsListItem:
         "● Bullet item",
         "○ Open bullet",
         "▪ Square bullet",
+        "· Middle dot bullet",
     ])
     def test_bullet_patterns(self, text):
         assert _is_list_item(text) is True
@@ -101,6 +102,9 @@ class TestFormatListItem:
 
     def test_circled_to_markdown(self):
         assert _format_list_item("① Item") == "- Item"
+
+    def test_middle_dot_to_markdown(self):
+        assert _format_list_item("· Item") == "- Item"
 
 
 # ── _looks_like_heading ───────────────────────────────────────

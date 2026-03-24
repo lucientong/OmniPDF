@@ -113,27 +113,50 @@ class TestClassifyPage:
 
 
 class TestDetectPageTypeWithPDF:
-    """Use fixture PDFs to verify detect_page_type."""
+    """Use fixture PDFs to verify detect_page_type returns correct classification."""
 
-    def test_chinese_pdf_pages_detected(self, chinese_pdf_path):
+    def test_chinese_scanned_pdf_detected_as_scanned(self, chinese_pdf_path):
+        """产品列表查询.pdf is pure image — MUST be detected as SCANNED."""
         doc = fitz.open(str(chinese_pdf_path))
         try:
             assert len(doc) > 0
             page_info = detect_page_type(doc[0])
-            # Should return a valid PageType
-            assert page_info.page_type in (PageType.TEXT, PageType.SCANNED, PageType.MIXED)
+            assert page_info.page_type == PageType.SCANNED, (
+                f"Expected SCANNED, got {page_info.page_type.value} "
+                f"(chars={page_info.text_char_count}, imgs={page_info.image_count})"
+            )
             assert page_info.page_number == 0
             assert page_info.width > 0
             assert page_info.height > 0
+            assert page_info.text_char_count == 0
+            assert page_info.image_count > 0
         finally:
             doc.close()
 
-    def test_english_pdf_pages_detected(self, english_pdf_path):
+    def test_english_scanned_pdf_detected_as_scanned(self, english_pdf_path):
+        """sync_drop_shipping_orders.pdf is pure image — MUST be SCANNED."""
         doc = fitz.open(str(english_pdf_path))
         try:
             assert len(doc) > 0
             page_info = detect_page_type(doc[0])
-            assert page_info.page_type in (PageType.TEXT, PageType.SCANNED, PageType.MIXED)
+            assert page_info.page_type == PageType.SCANNED, (
+                f"Expected SCANNED, got {page_info.page_type.value}"
+            )
+            assert page_info.text_char_count == 0
+        finally:
+            doc.close()
+
+    def test_iaas_pdf_all_pages_scanned(self, iaas_pdf_path):
+        """计算IAAS母机介绍.pdf (4-page PPT) — all pages should be SCANNED."""
+        doc = fitz.open(str(iaas_pdf_path))
+        try:
+            assert len(doc) == 4
+            for i in range(len(doc)):
+                page_info = detect_page_type(doc[i])
+                assert page_info.page_type == PageType.SCANNED, (
+                    f"Page {i+1}: expected SCANNED, got {page_info.page_type.value} "
+                    f"(chars={page_info.text_char_count})"
+                )
         finally:
             doc.close()
 
@@ -143,6 +166,19 @@ class TestDetectPageTypeWithPDF:
             pages_info = detect_document(doc)
             assert len(pages_info) == len(doc)
             for pi in pages_info:
-                assert pi.page_type in (PageType.TEXT, PageType.SCANNED, PageType.MIXED)
+                assert pi.page_type == PageType.SCANNED
+        finally:
+            doc.close()
+
+    def test_detect_document_iaas_pdf(self, iaas_pdf_path):
+        """detect_document on 4-page PDF should return 4 SCANNED results."""
+        doc = fitz.open(str(iaas_pdf_path))
+        try:
+            pages_info = detect_document(doc)
+            assert len(pages_info) == 4
+            for pi in pages_info:
+                assert pi.page_type == PageType.SCANNED
+                assert pi.image_count > 0
+                assert pi.image_area_ratio > 0.5
         finally:
             doc.close()

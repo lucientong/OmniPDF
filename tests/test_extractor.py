@@ -88,38 +88,114 @@ class TestPageContentProperties:
         assert "Line 2" in page.text
 
 
-# ── Integration: extract from real PDF ────────────────────────
+# ── Integration: scanned fixture PDFs (no text layer) ─────────
 
 
-class TestExtractPageContent:
-    def test_chinese_pdf_extraction(self, chinese_pdf_path):
+class TestExtractPageContentScannedPDF:
+    """Scanned PDFs have NO text layer — extractor should return empty blocks."""
+
+    def test_scanned_chinese_pdf_has_no_text_blocks(self, chinese_pdf_path):
+        """产品列表查询.pdf is a scanned image — extract_page_content should yield empty."""
         doc = fitz.open(str(chinese_pdf_path))
         try:
             page_content = extract_page_content(doc[0])
             assert isinstance(page_content, PageContent)
             assert page_content.page_number == 0
-            assert page_content.median_font_size > 0
-            # Should have some blocks if the PDF has text
-            if page_content.blocks:
-                block = page_content.blocks[0]
-                assert isinstance(block, TextBlock)
-                assert len(block.lines) > 0
+            # Scanned PDF: text layer is empty
+            assert len(page_content.blocks) == 0, (
+                f"Scanned PDF should have 0 text blocks, got {len(page_content.blocks)}"
+            )
+            assert page_content.text.strip() == ""
         finally:
             doc.close()
 
-    def test_english_pdf_extraction(self, english_pdf_path):
+    def test_scanned_english_pdf_has_no_text_blocks(self, english_pdf_path):
+        """sync_drop_shipping_orders.pdf is a scanned image — no text layer."""
         doc = fitz.open(str(english_pdf_path))
         try:
             page_content = extract_page_content(doc[0])
             assert isinstance(page_content, PageContent)
-            assert page_content.median_font_size > 0
+            assert len(page_content.blocks) == 0
         finally:
             doc.close()
 
-    def test_plain_text_extraction(self, chinese_pdf_path):
+    def test_plain_text_extraction_empty_on_scanned(self, chinese_pdf_path):
+        """extract_plain_text on a scanned PDF should return empty string."""
         doc = fitz.open(str(chinese_pdf_path))
         try:
             text = extract_plain_text(doc[0])
             assert isinstance(text, str)
+            assert text == "", f"Expected empty, got {len(text)} chars"
+        finally:
+            doc.close()
+
+
+# ── Integration: generated text PDFs (real text layer) ────────
+
+
+class TestExtractPageContentTextPDF:
+    """Generated PDFs with embedded text layer — should produce real content."""
+
+    def test_english_text_pdf_has_blocks(self, text_pdf_path):
+        doc = fitz.open(str(text_pdf_path))
+        try:
+            page_content = extract_page_content(doc[0])
+            assert isinstance(page_content, PageContent)
+            assert page_content.page_number == 0
+            assert len(page_content.blocks) > 0, "Text PDF should have text blocks"
+            assert page_content.median_font_size > 0
+
+            # Verify block structure
+            block = page_content.blocks[0]
+            assert isinstance(block, TextBlock)
+            assert len(block.lines) > 0
+            assert block.lines[0].text.strip() != ""
+        finally:
+            doc.close()
+
+    def test_english_text_pdf_contains_expected_content(self, text_pdf_path):
+        doc = fitz.open(str(text_pdf_path))
+        try:
+            page_content = extract_page_content(doc[0])
+            full_text = page_content.text.lower()
+            assert "project overview" in full_text, (
+                f"Expected 'Project Overview' in extracted text, got: {full_text[:200]}"
+            )
+        finally:
+            doc.close()
+
+    def test_english_text_pdf_font_sizes_vary(self, text_pdf_path):
+        """Headings should have different font sizes from body text."""
+        doc = fitz.open(str(text_pdf_path))
+        try:
+            page_content = extract_page_content(doc[0])
+            all_sizes = set()
+            for block in page_content.blocks:
+                for line in block.lines:
+                    all_sizes.add(round(line.max_font_size, 1))
+            assert len(all_sizes) > 1, (
+                f"Expected multiple font sizes for heading detection, got: {all_sizes}"
+            )
+        finally:
+            doc.close()
+
+    def test_chinese_text_pdf_has_blocks(self, chinese_text_pdf_path):
+        doc = fitz.open(str(chinese_text_pdf_path))
+        try:
+            page_content = extract_page_content(doc[0])
+            assert len(page_content.blocks) > 0
+            full_text = page_content.text
+            has_chinese = any("\u4e00" <= ch <= "\u9fff" for ch in full_text)
+            assert has_chinese, "Chinese PDF extraction should contain Chinese characters"
+        finally:
+            doc.close()
+
+    def test_plain_text_extraction_on_text_pdf(self, text_pdf_path):
+        doc = fitz.open(str(text_pdf_path))
+        try:
+            text = extract_plain_text(doc[0])
+            assert isinstance(text, str)
+            assert len(text) > 50, f"Expected substantial text, got {len(text)} chars"
+            assert "Project Overview" in text or "project" in text.lower()
         finally:
             doc.close()
